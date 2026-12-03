@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -49,17 +49,6 @@ dependencies = [
     "ubermagtable>=0.62.0"
 ]
 
-[project.optional-dependencies]
-dev = [
-    "build",
-    "invoke",
-    "nbval",
-    "pre-commit",
-    "pytest-cov",
-    "twine",
-    "tomli; python_version < '3.11'",
-]
-
 [project.urls]
 homepage = "https://ubermag.github.io"
 documentation = "https://ubermag.github.io/documentation/mumax3c"
@@ -75,7 +64,6 @@ mumax3c = "mumax3c.plugins:table_from_file"
 omit = ["mumax3c/tests/*"]
 
 [tool.ruff.lint]
-ignore-init-module-imports = true  # do not remove unused imports in __init__ and warn instead
 select = [
     "B",   # flake8-bugbear
     "E",   # pycodestyle
@@ -129,3 +117,47 @@ about = """
 
 - Integration of mumax simulations into the [Jupyter](https://jupyter.org) notebook
 """
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[tool.pixi.dependencies]
+oommf = "*"
+
+[tool.pixi.pypi-dependencies]
+mumax3c = { path = ".", editable = true }
+ubermagutil = { git = "https://github.com/ubermag/ubermagutil.git" }
+ubermagtable = { git = "https://github.com/ubermag/ubermagtable.git" }
+discretisedfield = { git = "https://github.com/ubermag/discretisedfield.git" }
+micromagneticmodel = { git = "https://github.com/ubermag/micromagneticmodel.git" }
+micromagneticdata = { git = "https://github.com/ubermag/micromagneticdata.git" }
+micromagnetictests = { git = "https://github.com/ubermag/micromagnetictests.git" }
+oommfc = { git = "https://github.com/ubermag/oommfc.git" }
+mag2exp = { git = "https://github.com/ubermag/mag2exp.git" }
+
+[tool.pixi.feature.py39.dependencies]
+python = "3.9.*"
+
+[tool.pixi.feature.py39.activation.env]
+# Overwrite PYTEST_ADDOPTS so warnings are not turned into errors on Python 3.9.
+PYTEST_ADDOPTS = "--color=yes -W default"
+
+[tool.pixi.feature.py314.dependencies]
+python = "3.14.*"
+
+[tool.pixi.feature.dev.dependencies]
+nbval = "*"
+pytest-cov = "*"
+pre-commit = "*"
+
+[tool.pixi.environments]
+default = ["py314", "dev"]
+py39 = ["py39", "dev"]
+
+[tool.pixi.tasks]
+test = { depends-on = ["test-unit", "test-docs", "test-ipynb"] }
+test-unit = 'python -c "import sys, mumax3c; sys.exit(mumax3c.test())"'
+test-coverage = "pytest -v --cov mumax3c --cov-report xml"
+test-docs = "pytest -v --doctest-modules --ignore mumax3c/tests mumax3c"
+test-ipynb = "pytest -v --nbval --nbval-sanitize-with nbval.cfg docs"

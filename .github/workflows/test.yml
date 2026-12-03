@@ -3,7 +3,7 @@ name: tests
 on:
   push:
     branches:
-      - master
+      - main
   pull_request:
   schedule:
     - cron: '0 0 * * 1'  # run every Monday
@@ -13,87 +13,69 @@ on:
 env:
   PYTEST_ADDOPTS: "--color=yes"
 
+permissions:
+  contents: read
+
 jobs:
   tests:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: GPU
-    defaults:
-      run:
-        shell: bash -i {0}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.13"]
-
+        environment: [default, py39]
     steps:
     - name: Initialisation
-      uses: actions/checkout@v2
-    - name: Debug
-      run: |
-        pwd
-        echo $PATH
-        which conda
-
-    - name: Prepare env file
-      run: sed -i "s/PYTHON_VERSION/${{ matrix.python-version }}/g" .github/environment.yml
-
-    - name: Create conda env
-      run: conda env create -f ".github/environment.yml"
+      uses: actions/checkout@v7
+    - name: Set up pixi
+      uses: prefix-dev/setup-pixi@v0.11.3
+      with:
+        environments: ${{ matrix.environment }}
       env:
-        # Authenticate pip's git clones of GitHub repos, which are otherwise
+        # Authenticate git clones of GitHub repos, which are otherwise
         # throttled anonymously and surface as a username prompt.
         GIT_CONFIG_COUNT: 1
         GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/.insteadOf
         GIT_CONFIG_VALUE_0: https://github.com/
-
-    - name: Install packages
-      run: |
-        eval "$(conda shell.bash hook)"
-        conda activate conda-environment
-        python --version
-        python -m pip install .[dev]
-
     - name: Unit tests with coverage
-      run: |
-        eval "$(conda shell.bash hook)"
-        conda activate conda-environment
-        invoke test.coverage
-
-    - name: Doc tests
-      run: |
-        eval "$(conda shell.bash hook)"
-        conda activate conda-environment
-        invoke test.docs
-
-    - name: Notebook tests
-      run: |
-        eval "$(conda shell.bash hook)"
-        conda activate conda-environment
-        invoke test.ipynb
-
-    - name: Remove conda env
-      run: conda env remove -n conda-environment
-      if: always()
-
+      run: pixi run -e ${{ matrix.environment }} test-coverage
+    - name: Documentation tests
+      run: pixi run -e ${{ matrix.environment }} test-docs
+    - name: Jupyter notebook tests
+      run: pixi run -e ${{ matrix.environment }} test-ipynb
+    - name: Upload pixi lock file
+      if: always() && matrix.environment == 'default'
+      uses: actions/upload-artifact@v7
+      with:
+        name: pixi-lock
+        path: pixi.lock
+        retention-days: 3
+        if-no-files-found: ignore
     - name: Upload coverage to Codecov.io
-      uses: codecov/codecov-action@v1
+      uses: codecov/codecov-action@v7
+      if: matrix.environment == 'default'
+      with:
+        use_oidc: true
 
   build:
     needs: tests
     name: Build wheel and sdist
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash -l {0}
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-python@v5
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
       with:
-        python-version: '3.13'
-    - name: Install pypa/build
-      run: python -m pip install --user build
+        python-version: '3.14'
+    - name: Install build and twine
+      run: python -m pip install build twine
     - name: Build wheel and source tarball
       run: python -m build
+    - name: Check distributions
+      run: twine check --strict dist/*
     - name: Store the distribution packages
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: python-package-distributions
         path: dist/
