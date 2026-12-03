@@ -86,7 +86,7 @@ def _read_header(filename, rename=True):
     if rename:
         cols = [_rename_column(col, _MUMAX3_DICT) for col in cols]
 
-    return dict(zip(cols, units))
+    return dict(zip(cols, units, strict=True))
 
 
 def _rename_column(name, cols_dict):
